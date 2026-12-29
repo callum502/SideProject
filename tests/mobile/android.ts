@@ -49,7 +49,7 @@ export async function prepareDevice(): Promise<Device> {
   let id = pick();
   if (!id) {
     const emulator = path.join(sdk, 'emulator', 'emulator');
-    const list = await run(emulator, ['-list-avds']).catch(() => '');
+    const list = await run(emulator, ['-list-avds']);
     // The emulator can print INFO lines before the names.
     const avd = list.split(/\r?\n/).find(line => /^[\w.-]+$/.test(line.trim()));
     if (!avd)

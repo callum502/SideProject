@@ -70,7 +70,17 @@ export default defineConfig({
     // The browser tests' project has no name, which keeps the test IDs that saved runs and bug reports refer to.
     { name: '' },
     // One device can only run one test at a time.
-    ...(mobile ? [{ name: 'android', testDir: './tests/mobile', workers: 1 }] : []),
+    // The phone fixture records the screen itself; Playwright's own recordings only cover browsers.
+    ...(mobile
+      ? [
+          {
+            name: 'android',
+            testDir: './tests/mobile',
+            workers: 1,
+            use: { screenshot: 'off' as const, trace: 'off' as const, video: 'off' as const },
+          },
+        ]
+      : []),
   ],
   webServer: {
     command: 'npm run dev',

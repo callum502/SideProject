@@ -1,5 +1,5 @@
 name: Temporary Appium check
-on:
+on: # temporary
   push:
     branches: [claude/project-thread-yvpfiq]
 permissions:
@@ -9,6 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
+      ANDROID_AVD_HOME: /home/runner/.android/avd
       SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID: x
       SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_SECRET: x
       ANDROID_EMULATOR_ARGS: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
@@ -32,7 +33,9 @@ jobs:
           B=$ANDROID_HOME/cmdline-tools/latest/bin
           yes | $B/sdkmanager --licenses > /dev/null || true
           $B/sdkmanager 'emulator' 'platform-tools' 'system-images;android-36;google_apis;x86_64' > /dev/null
+          mkdir -p $ANDROID_AVD_HOME
           echo no | $B/avdmanager create avd -n Pixel_Test -k 'system-images;android-36;google_apis;x86_64' -d pixel_7
+          $ANDROID_HOME/emulator/emulator -list-avds
       - name: Run through the dashboard
         run: node scripts/tmp-dashboard.mjs
       - uses: actions/upload-artifact@v7

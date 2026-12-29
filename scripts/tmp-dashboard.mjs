@@ -35,7 +35,7 @@ edit('src/LoginPage.jsx', "action: 'Log in'", "action: 'Sign in'");
 await step(() => run([by('refuses')]));
 execSync('git checkout src');
 edit('server/routes/guide.mjs', "import ", "/* broken */ import ");
-await step(async () => run([by('logs in'), tests.find(t => t.title.startsWith('logs in through')) ?.id].filter(Boolean)));
+await step(async () => run([by('logs in'), tests.find(t => t.file === 'search-map.spec.ts')?.id].filter(Boolean)));
 execSync('git checkout server');
 const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1400, height: 900 } });
 p.on('pageerror', e => { failed = true; console.log('PAGE ERROR', e.message); });

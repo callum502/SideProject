@@ -21,7 +21,12 @@ export const test = base.extend<{ phone: Phone }, { setup: Setup }>({
   // libraries, so it has its own long limit.
   setup: [
     async ({}, use) => {
-      const [device, app] = await Promise.all([prepareDevice(), buildApp()]);
+      // Both take a while, so they run side by side. If one fails, let the other finish before reporting it.
+      const [ready, built] = await Promise.allSettled([prepareDevice(), buildApp()]);
+      if (ready.status === 'rejected') throw ready.reason;
+      if (built.status === 'rejected') throw built.reason;
+      const device = ready.value,
+        app = built.value;
       const appium = await startAppium();
       connectServers(device, 'tests');
       try {
