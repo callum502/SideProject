@@ -49,12 +49,12 @@ try {
   }
   assert(await page.locator('.user-menu, [class*=user-menu]').count(), 'signed in');
   await page.evaluate(() => (location.hash = '#explore'));
-  await page.getByRole('button', { name: /add.*location|new location/i }).first().click();
+  await page.getByRole('button', { name: /create location/i }).first().click();
   await wait(1000); shot('dialog');
   adb('shell', 'input', 'keyevent', '4'); await wait(1500);
   if (await page.locator('dialog[open]').count()) { adb('shell', 'input', 'keyevent', '4'); await wait(1500); }
   assert(!(await page.locator('dialog[open]').count()), 'Back closes a dialog');
-  await page.getByRole('button', { name: /add.*location|new location/i }).first().click();
+  await page.getByRole('button', { name: /create location/i }).first().click();
   await page.fill('dialog [name=name]', 'Emulator Crag');
   await page.fill('dialog [name=latitude]', '53.35');
   await page.fill('dialog [name=longitude]', '-1.63');
