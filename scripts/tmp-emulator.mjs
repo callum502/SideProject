@@ -14,7 +14,8 @@ const email = 'phone@example.com', password = 'Climb-test-1234';
 const admin = { apikey: env.SUPABASE_SECRET_KEY, Authorization: 'Bearer ' + env.SUPABASE_SECRET_KEY, 'Content-Type': 'application/json' };
 const made = await fetch(env.SUPABASE_URL + '/auth/v1/admin/users', { method: 'POST', headers: admin, body: JSON.stringify({ email, password, email_confirm: true, user_metadata: { display_name: 'Phone Tester' } }) });
 log('user created ' + made.status);
-spawn('npm', ['run', 'dev'], { stdio: 'inherit' });
+const server = spawn('npm', ['run', 'dev'], { stdio: 'inherit', detached: true });
+const done = code => { try { process.kill(-server.pid); } catch {} console.log(execSync('python3 scripts/tmp-shots.py', { encoding: 'utf8', maxBuffer: 5e7 })); process.exit(code); };
 for (let i = 0; i < 60; i++) { try { if ((await fetch('http://127.0.0.1:5173/healthz')).ok) break; } catch {} await new Promise(r => setTimeout(r, 1000)); }
 console.log(execSync('npm run android:connect', { encoding: 'utf8' }));
 adb('install', '-r', 'android/app/build/outputs/apk/debug/app-debug.apk');
@@ -84,10 +85,10 @@ try {
   assert(await page.locator('[class*=user-menu]').count(), 'still signed in after restarting');
   assert((await page.evaluate(() => location.hash)) === '#explore', 'opens on Explore when signed in');
   log('ALL PASSED');
-  process.exit(0);
+  done(0);
 } catch (e) {
   log(String(e.message).replace(/\n/g, ' ').slice(0, 900));
   if (page) log('page: ' + (await page.locator('body').innerText().catch(() => '')).replace(/\n/g, ' ').slice(0, 600));
   try { shot('fail'); writeFileSync(out + '/logcat.txt', adb('logcat', '-d', '-t', '3000')); } catch {}
-  process.exit(1);
+  done(1);
 }
