@@ -584,6 +584,14 @@
         color: var(--skip);
         white-space: nowrap;
       }
+      .platform {
+        padding: 1px 6px;
+        border-radius: 5px;
+        font-size: 11px;
+        font-weight: 600;
+        background: var(--skip-bg);
+        color: var(--skip);
+      }
       .pill.passed {
         background: var(--pass-bg);
         color: var(--pass);
@@ -1884,6 +1892,14 @@
         passed: ['passed'],
         skipped: ['skipped', 'stopped'],
       };
+      // Phone tests: which platform a test runs on (older runs don't record one) and its short label.
+      const PLATFORMS = { web: 'Web', android: 'Android' };
+      const platformOf = t => t.platform || 'web';
+      const platformTag = t =>
+        platformOf(t) === 'web' ? '' : `<span class="platform">${esc(PLATFORMS[platformOf(t)] || t.platform)}</span> `;
+      // Test files are relative to tests/e2e, so phone tests are "../mobile/…".
+      const repoFile = f => (f.startsWith('../') ? 'tests/' + f.slice(3) : 'tests/e2e/' + f);
+      const fileLabel = f => f.replace(/^\.\.\//, '');
       const isFail = t => t.state === 'failed';
       // Triage of a test: a failure needs triage until it passes on a retry or is linked to a bug report.
       const triage = t => (t.state === 'failed' ? (t.bug ? 'bugged' : 'investigate') : t.state);
@@ -1920,6 +1936,8 @@
         picked: null,
         detailTab: null,
         filter: '',
+        platform: store.get('platform', 'all'),
+        mobileInstalled: true,
         bugs: [],
         bugCache: new Map(),
         bugId: null,
@@ -2134,6 +2152,9 @@
     <section class="panel">
       <div class="panel-head">
         <input id="filter" class="search" type="search" placeholder="Filter tests…" value="${esc(S.filter)}">
+        <div class="seg" id="platforms">${[['all', 'All'], ...Object.entries(PLATFORMS)]
+          .map(([key, label]) => `<button data-platform="${key}">${label}</button>`)
+          .join('')}</div>
         <span class="spacer"></span>
         <button id="selNone" class="btn small">Clear</button>
         <button id="refresh" class="btn small" title="Re-scan test files">Refresh</button>
@@ -2175,6 +2196,13 @@
             S.filter = e.target.value;
             renderTests();
           });
+          $('#platforms').addEventListener('click', e => {
+            const key = e.target.closest('[data-platform]')?.dataset.platform;
+            if (!key) return;
+            S.platform = key;
+            store.set('platform', key);
+            renderTests();
+          });
           $('#refresh').addEventListener('click', () => loadTests(true));
           $('#selNone').addEventListener('click', () => {
             S.selected.clear();
@@ -2186,8 +2214,10 @@
             const row = e.target.closest('tr[data-id], tr[data-file], th.check');
             if (!row) return;
             if (row.matches('th.check')) {
-              const all = S.tests.every(t => S.selected.has(t.id));
-              S.selected = new Set(all ? [] : S.tests.map(t => t.id));
+              // Applies to the platform being shown.
+              const list = platformTests();
+              const all = list.every(t => S.selected.has(t.id));
+              list.forEach(t => (all ? S.selected.delete(t.id) : S.selected.add(t.id)));
             } else if (row.dataset.id)
               S.selected.has(row.dataset.id) ? S.selected.delete(row.dataset.id) : S.selected.add(row.dataset.id);
             else {
@@ -2334,6 +2364,7 @@
         try {
           const data = refresh ? await api('/api/tests/refresh', {}) : await api('/api/tests');
           S.tests = data.tests;
+          S.mobileInstalled = data.mobileInstalled;
           const ids = new Set(S.tests.map(t => t.id));
           S.selected = new Set([...S.selected].filter(id => ids.has(id)));
           if (S.firstVisit) {
@@ -2352,19 +2383,30 @@
         update();
       }
 
+      const platformTests = () => S.tests.filter(t => S.platform === 'all' || platformOf(t) === S.platform);
+
       function renderTests() {
         const el = $('#testRows');
         if (!el) return;
         const q = S.filter.trim().toLowerCase();
-        const visible = S.tests.filter(t => !q || (t.file + ' ' + t.titlePath.join(' ')).toLowerCase().includes(q));
+        document
+          .querySelectorAll('#platforms button')
+          .forEach(b => b.classList.toggle('active', b.dataset.platform === S.platform));
+        const onPlatform = platformTests();
+        if (S.platform === 'android' && !onPlatform.length && !S.mobileInstalled) {
+          el.innerHTML =
+            '<div class="empty">The Android tests need Appium. Run <code>npm run test:android:install</code> in the project folder, then press Refresh.</div>';
+          return;
+        }
+        const visible = onPlatform.filter(t => !q || (t.file + ' ' + t.titlePath.join(' ')).toLowerCase().includes(q));
         if (!visible.length) {
           el.innerHTML = `<div class="empty">${S.tests.length ? 'No tests match the filter.' : S.loading ? 'Loading tests…' : 'No tests found.'}</div>`;
           return;
         }
         const byFile = new Map();
         for (const t of visible) (byFile.get(t.file) || byFile.set(t.file, []).get(t.file)).push(t);
-        const allOn = S.tests.every(t => S.selected.has(t.id)),
-          someOn = S.selected.size > 0;
+        const allOn = onPlatform.every(t => S.selected.has(t.id)),
+          someOn = onPlatform.some(t => S.selected.has(t.id));
         const checkAll = `<input type="checkbox" ${allOn ? 'checked' : ''} data-ind="${!allOn && someOn}">`;
         el.innerHTML = `<table>
     <thead><tr><th class="check" title="Select all" style="cursor:pointer">${checkAll}</th><th>Test</th><th>Last result</th><th class="num">Duration</th></tr></thead>
@@ -2377,7 +2419,7 @@
           list.length < 2
             ? ''
             : `<tr class="file-row" data-file="${esc(file)}"><td class="check">${checkFile}</td>` +
-              `<td colspan="3">${esc(file)} <span class="loc">· ${list.length} tests</span></td></tr>`;
+              `<td colspan="3">${esc(fileLabel(file))} <span class="loc">· ${list.length} tests</span></td></tr>`;
         return (
           fileRow +
           list
@@ -2389,7 +2431,7 @@
                 : '<span class="loc">Not run yet</span>';
               return `<tr data-id="${esc(t.id)}">
             <td class="check"><input type="checkbox" ${S.selected.has(t.id) ? 'checked' : ''}></td>
-            <td><div>${esc(t.titlePath.join(' › '))}</div><div class="loc mono">${esc(t.file)}:${t.line}</div></td>
+            <td><div>${platformTag(t)}${esc(t.titlePath.join(' › '))}</div><div class="loc mono">${esc(fileLabel(t.file))}:${t.line}</div></td>
             <td>${last}</td>
             <td class="num">${res ? fmtDur(res.duration) : ''}</td>
           </tr>`;
@@ -2554,9 +2596,9 @@
                 return `
         <button class="item ${t.id === S.picked ? 'active' : ''}" data-pick="${esc(t.id)}">
           <span class="dot ${esc(triage(t))}" title="${esc(LABEL[triage(t)])}"></span>
-          <span class="name">${esc(t.titlePath.join(' › '))}</span>
+          <span class="name">${platformTag(t)}${esc(t.titlePath.join(' › '))}</span>
           <span class="dur">${fmtDur(t.duration)}</span>
-          <span class="meta"><span class="loc mono">${esc(t.file)}:${t.line}</span>${attemptsNote}${ticks}</span>
+          <span class="meta"><span class="loc mono">${esc(fileLabel(t.file))}:${t.line}</span>${attemptsNote}${ticks}</span>
         </button>`;
               })
               .join('')
@@ -2588,7 +2630,7 @@
 
       // Playwright's error-context (a text snapshot of the page at the failure) is kept with the run as
       // input for AI analysis, but isn't shown in the UI.
-      const aiOnly = a => a.name === 'error-context';
+      const aiOnly = a => ['error-context', 'phone-snapshot'].includes(a.name);
 
       function detailTabs(t) {
         const shots = (t.attachments || []).filter(a => a.file && a.contentType?.startsWith('image/'));
@@ -2690,7 +2732,10 @@
           'still shows it; the next normal run removes it.';
         const retryButtons = canRetry(test)
           ? '<button class="btn small primary" data-retry title="Run this test again inside this run">↻ Retry</button>' +
-            `<button class="btn small" data-retry-headed title="${headedTitle}">↻ Retry headed</button>`
+            // Phone tests already run on a device you can watch.
+            (platformOf(test) === 'web'
+              ? `<button class="btn small" data-retry-headed title="${headedTitle}">↻ Retry headed</button>`
+              : '')
           : `<span class="tip" title="Attempt data full (${full}). Please delete data from an attempt to retry.">` +
             '<button class="btn small primary" data-retry disabled>↻ Retry</button> ' +
             '<button class="btn small" data-retry-headed disabled>↻ Retry headed</button></span>';
@@ -2741,10 +2786,10 @@
           t.state === 'running' ? 'Running…' : t.state === 'queued' ? 'Waiting to run.' : 'No details recorded.';
         return `<section class="panel detail">
     <div class="detail-head">
-      <h2>${esc(t.titlePath.join(' › '))}</h2>
+      <h2>${platformTag(t)}${esc(t.titlePath.join(' › '))}</h2>
       <div class="row">
         <span class="pill ${esc(tri)}"><span class="dot ${esc(tri)}"></span>${esc(LABEL[tri] || tri)}</span>
-        <span class="mono">${esc(t.file)}:${t.line}</span>
+        <span class="mono">${esc(fileLabel(t.file))}:${t.line}</span>
         ${t.duration != null ? `<span>${fmtDur(t.duration)}</span>` : ''}
         ${stored}
       </div>
@@ -3156,7 +3201,7 @@
         dlg.className = 'modal';
         dlg.innerHTML = `<form novalidate>
     <div class="modal-head"><h2>Mark as bugged</h2><button type="button" class="btn small" data-close aria-label="Close">✕</button></div>
-    <div class="loc">${esc(test.titlePath.join(' › '))} · <span class="mono">${esc(test.file)}:${test.line}</span></div>
+    <div class="loc">${esc(test.titlePath.join(' › '))} · <span class="mono">${esc(fileLabel(test.file))}:${test.line}</span></div>
     ${alreadyIn}
     <div class="seg"><button type="button" data-mode="new">New report</button>${existingButton}</div>
     <div data-pane="new" style="display:grid;gap:12px">
@@ -3293,6 +3338,14 @@
         const traceButton = trace
           ? `<span class="spacer"></span><button class="btn small" data-bug-trace="${esc(trace.file)}">Open trace viewer</button>`
           : '';
+        const logs = files.filter(f => ['device-log', 'appium-log'].includes(f.name));
+        const logLinks = logs.length
+          ? `<div class="links">${logs
+              .map(
+                f => `<a class="btn small" href="${fileUrl(f.file)}" target="_blank" rel="noopener">${esc(f.name)}</a>`
+              )
+              .join('')}</div>`
+          : '';
         const where = e => {
           const file = String(e.location.file).split(/[\\/]/).slice(-2).join('/');
           return `<div class="section-label mono">${esc(file)}:${e.location.line}:${e.location.column}</div>`;
@@ -3322,6 +3375,7 @@
       )
       .join('')}
     ${media}
+    ${logLinks}
   </div>`;
       }
 
@@ -3403,7 +3457,7 @@
               .map(
                 o => `<div class="occ">
         <div class="row" style="display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center">
-          <b>${esc(o.title)}</b><span class="mono loc">${esc(o.file)}:${o.line}</span>
+          <b>${esc(o.title)}</b><span class="mono loc">${esc(fileLabel(o.file))}:${o.line}</span>
           <span class="loc">${source(o)}</span>
         </div>
         ${o.note ? `<div><div class="section-label">Note</div><div style="white-space:pre-wrap">${esc(o.note)}</div></div>` : ''}
@@ -3501,7 +3555,7 @@
           for (const m of String(err.stack || '').matchAll(/([A-Za-z]:[\\/][^():\n]+|\/[^():\n]+):(\d+):(\d+)/g))
             add(m[1], Number(m[2]), Number(m[3]), 'call');
         }
-        add('tests/e2e/' + t.file, t.line, 1, 'test');
+        add(repoFile(t.file), t.line, 1, 'test');
         return frames;
       }
 

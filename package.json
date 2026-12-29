@@ -13,6 +13,8 @@
     "test:e2e:headed": "node --preserve-symlinks --preserve-symlinks-main node_modules/@playwright/test/cli.js test --headed",
     "test:e2e:debug": "node --preserve-symlinks --preserve-symlinks-main node_modules/@playwright/test/cli.js test --debug",
     "test:e2e:report": "node --preserve-symlinks --preserve-symlinks-main node_modules/@playwright/test/cli.js show-report",
+    "test:android": "node --preserve-symlinks --preserve-symlinks-main scripts/android-test.mjs",
+    "test:android:install": "npm ci --prefix tests/mobile",
     "test:dashboard": "node --preserve-symlinks --preserve-symlinks-main test-dashboard/server.mjs",
     "test:e2e:install": "node --preserve-symlinks --preserve-symlinks-main node_modules/@playwright/test/cli.js install chromium",
     "android:build": "node --preserve-symlinks --preserve-symlinks-main scripts/build-native.mjs && cap sync android",

@@ -100,6 +100,11 @@ export const RESULT_SCHEMA = {
   },
 };
 
+// Swapped into the instructions for a test that ran on a phone.
+const PHONE_INTRO = `You are analysing a failed Appium test of SideProj's Android app, a climbing guide. The app is the website's React front end (src/) wrapped with Capacitor: src/native.js and android/ hold what differs from the website, server/ is the Node server (routes in server/routes/), shared/ is code both use, and Supabase is the back end. Tests live in tests/mobile/ and run with Playwright's test runner, but Appium (through WebdriverIO) drives the phone: tests/mobile/phone.ts has the actions and how targets are found, tests/mobile/fixtures.ts opens the app, and tests/mobile/android.ts prepares the device, app and Appium. API helpers are shared with the browser tests in tests/e2e/.
+
+A failure can also come from the test setup (the emulator, the app build, Appium, ChromeDriver, port forwarding) rather than the app or the test. Use "unclear" for those, and say in the summary what to check or restart. The device log holds the app's console and crashes; the Appium log shows what the phone was asked to do. If the browser tests cover the same screen, consider whether the cause is specific to the phone.`;
+
 const INSTRUCTIONS = `You are analysing a failed Playwright end-to-end test for SideProj, a climbing guide web app (React front end in src/, Node server in server/ (routes in server/routes/, started by server.mjs), code shared by both in shared/, Supabase back end). Tests live in tests/e2e/; shared UI helpers are in tests/e2e/testHelpers.ts and API/DB helpers in tests/e2e/apiTestHelpers.ts.
 
 Decide which one of these explains the failure:
@@ -113,6 +118,17 @@ Use Read, Grep and Glob to look at the test, the helpers and the app source befo
 For ui_change or timing, propose the smallest change to files under tests/ as exact find/replace edits: copy "find" exactly from the current file (it must occur once) and keep the test's intent. Don't weaken or delete assertions just to make it pass, and prefer Playwright's auto-waiting assertions over fixed sleeps. For app_bug, leave edits empty and write the bug report: what happened, what was expected, steps to reproduce, and the evidence (error, step, failing request or status if seen). Fill fields that don't apply with an empty string or empty list.
 
 For app_bug, also check the existing bug reports listed in the prompt before treating this as a new bug. If one has the same root cause, set matching_bug_id to its id and explain the match in match_reason. A report that already includes this test is the likeliest match. If that report is closed, say whether the bug looks like it has come back. Match on the cause, not just the same test or a similar error message; if unsure, leave matching_bug_id empty. Still write bug_title and bug_description, so a new report can be made if the match is rejected.`;
+
+const isPhoneTest = test => (test.platform || 'web') !== 'web';
+// Test files are recorded relative to tests/e2e, so phone tests are "../mobile/…".
+const testPath = file => path.posix.join('tests/e2e', file);
+const instructionsFor = test =>
+  isPhoneTest(test)
+    ? INSTRUCTIONS.replace(/^[^\n]*/, () => PHONE_INTRO).replace(
+        "prefer Playwright's auto-waiting assertions over fixed sleeps",
+        'prefer the waiting actions in tests/mobile/phone.ts over fixed sleeps'
+      )
+    : INSTRUCTIONS;
 
 const run = (cmd, args, cwd) =>
   new Promise(resolve =>
@@ -130,7 +146,9 @@ export async function buildPrompt({ root, runsDir, run: testRun, test, attempt, 
     (a, b) => (a.retry ?? 0) - (b.retry ?? 0)
   );
   const lines = [];
-  lines.push(`# Failed test\n${test.titlePath.join(' › ')} (tests/e2e/${test.file}:${test.line})`);
+  lines.push(
+    `# Failed test\n${test.titlePath.join(' › ')} (${testPath(test.file)}:${test.line})${isPhoneTest(test) ? `\nPlatform: ${test.platform}` : ''}`
+  );
   lines.push(
     `Run started ${new Date(testRun.startedAt).toISOString()}; analysing attempt ${(attempt.retry ?? 0) + 1} of ${attempts.length}.`
   );
@@ -170,7 +188,7 @@ export async function buildPrompt({ root, runsDir, run: testRun, test, attempt, 
   if (actions.length) {
     const shown = actions.length > 160 ? [...actions.slice(0, 40), null, ...actions.slice(-120)] : actions;
     lines.push(
-      '\n## Browser actions (time into the test, duration, code)\n' +
+      `\n## ${isPhoneTest(test) ? 'Phone' : 'Browser'} actions (time into the test, duration, code)\n` +
         shown
           .map(a => {
             if (a === null) return '… (middle actions omitted)';
@@ -209,6 +227,17 @@ export async function buildPrompt({ root, runsDir, run: testRun, test, attempt, 
     const text = await readFile(path.join(dir, context.file), 'utf8').catch(() => '');
     if (text) lines.push('\n## Page snapshot at the failure (accessibility tree)\n' + clip(text, 30000));
   }
+  // What a phone test collects instead: an outline of the app's page, and the phone's and Appium's logs.
+  for (const [name, title, max] of [
+    ['phone-snapshot', "The app's page at the failure (outline)", 30000],
+    ['device-log', 'Device log during the test (app console and crashes)', 15000],
+    ['appium-log', 'End of the Appium log', 8000],
+  ]) {
+    const file = (attempt.attachments || []).find(a => a.name === name && a.file);
+    const text = file && (await readFile(path.join(dir, file.file), 'utf8').catch(() => ''));
+    // The end of a log is nearest the failure.
+    if (text?.trim()) lines.push(`\n## ${title}\n` + (name === 'phone-snapshot' ? clip(text, max) : text.slice(-max)));
+  }
   const shot = (attempt.attachments || []).find(a => a.file && a.contentType?.startsWith('image/'));
   if (shot)
     lines.push(
@@ -216,20 +245,18 @@ export async function buildPrompt({ root, runsDir, run: testRun, test, attempt, 
     );
 
   // Recent app changes: the main clue for a UI change.
-  const log = await run(
-    'git',
-    ['log', '-8', '--date=short', '--format=%h %ad %s', '--', 'src', 'server', 'shared', 'server.mjs'],
-    root
-  );
-  const uncommitted = await run('git', ['diff', 'HEAD', '--', 'src', 'server', 'shared', 'server.mjs'], root);
-  lines.push('\n## Recent commits to the app (src/, server/, shared/, server.mjs)\n' + (log.trim() || 'none'));
+  const app = ['src', 'server', 'shared', 'server.mjs'];
+  if (isPhoneTest(test)) app.push('android', 'capacitor.config.json');
+  const log = await run('git', ['log', '-8', '--date=short', '--format=%h %ad %s', '--', ...app], root);
+  const uncommitted = await run('git', ['diff', 'HEAD', '--', ...app], root);
+  lines.push(`\n## Recent commits to the app (${app.join(', ')})\n` + (log.trim() || 'none'));
   lines.push(
     '\n## Uncommitted app changes\n' + (uncommitted.trim() ? '```diff\n' + clip(uncommitted, 20000) + '\n```' : 'none')
   );
 
   lines.push('\n## Existing bug reports\n' + (describeBugs(bugs, test.id) || 'none'));
 
-  lines.push(`\nRead tests/e2e/${test.file} and any helpers or app files you need, then return the verdict.`);
+  lines.push(`\nRead ${testPath(test.file)} and any helpers or app files you need, then return the verdict.`);
   return lines.join('\n');
 }
 
@@ -265,7 +292,7 @@ function describeBugs(bugs, testId) {
 }
 
 // Run one analysis. Resolves with { result, model, durationMs } or rejects; returns a cancel function via onStart.
-export function analyse({ claudePath, cwd, prompt, onStart }) {
+export function analyse({ claudePath, cwd, prompt, test, onStart }) {
   return new Promise((resolve, reject) => {
     const settings = JSON.stringify({
       permissions: { deny: ['Read(./.env)', 'Read(./.env.*)', 'Read(./**/.env)', 'Read(./**/.env.*)'] },
@@ -283,7 +310,7 @@ export function analyse({ claudePath, cwd, prompt, onStart }) {
       '--settings',
       settings,
       '--append-system-prompt',
-      INSTRUCTIONS,
+      instructionsFor(test),
       '--no-session-persistence',
       '--strict-mcp-config',
       '--disable-slash-commands',

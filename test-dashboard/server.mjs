@@ -22,6 +22,17 @@ const playwright = (...args) => [
   ['--preserve-symlinks', '--preserve-symlinks-main', path.join(root, 'node_modules/@playwright/test/cli.js'), ...args],
 ];
 
+// The phone tests are listed and run once their tools are installed (see playwright.config.ts).
+const testEnv = { ...process.env, MOBILE_TESTS: '1' };
+const mobileInstalled = () =>
+  stat(path.join(root, 'tests/mobile/node_modules/webdriverio')).then(
+    () => true,
+    () => false
+  );
+// A test's line in a --test-list file. Naming the project keeps a phone test's line from matching any other.
+const listLine = t =>
+  [...(t.platform && t.platform !== 'web' ? [`[${t.platform}]`] : []), t.file, ...t.titlePath].join(' › ');
+
 const stripAnsi = s => (typeof s === 'string' ? s.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '') : s);
 const cleanError = e =>
   e && { ...e, message: stripAnsi(e.message), stack: stripAnsi(e.stack), snippet: stripAnsi(e.snippet) };
@@ -113,7 +124,7 @@ function broadcast(event) {
 
 function collect(cmd, args) {
   return new Promise(resolve => {
-    const child = spawn(cmd, args, { cwd: root, env: process.env });
+    const child = spawn(cmd, args, { cwd: root, env: testEnv });
     let out = '',
       err = '';
     child.stdout.on('data', d => (out += d));
@@ -142,12 +153,18 @@ async function listTests() {
         file: spec.file,
         line: spec.line,
         tags: spec.tags || [],
+        platform: spec.tests?.[0]?.projectName || 'web',
       });
     }
     for (const child of suite.suites || []) walk(child, [...titles, child.title]);
   };
   for (const fileSuite of report.suites || []) walk(fileSuite, []);
-  testCache = { tests, workers: report.config?.workers, listedAt: Date.now() };
+  testCache = {
+    tests,
+    workers: report.config?.workers,
+    mobileInstalled: await mobileInstalled(),
+    listedAt: Date.now(),
+  };
   return testCache;
 }
 
@@ -217,7 +234,7 @@ async function startRun({ ids, workers, headed, slowMo, retries }) {
   args.push(`--timeout=${timeout}`, `--retries=${retries}`);
   if (selected.length !== tests.length) {
     const listFile = path.join(dir, 'test-list.txt');
-    await writeFile(listFile, selected.map(t => [t.file, ...t.titlePath].join(' › ')).join('\n'));
+    await writeFile(listFile, selected.map(listLine).join('\n'));
     args.push(`--test-list=${listFile}`);
   }
 
@@ -308,6 +325,8 @@ async function retryInRun(runId, ids, { headed = false } = {}) {
   if (!run) throw Object.assign(new Error('Run not found.'), { status: 404 });
   if (headed && (!Array.isArray(ids) || ids.length !== 1))
     throw Object.assign(new Error('A headed retry runs one test at a time.'), { status: 400 });
+  if (headed && (run.tests[ids[0]]?.platform || 'web') !== 'web')
+    throw Object.assign(new Error('Phone tests always run on a visible device. Use Retry instead.'), { status: 400 });
   const needTriage = (Array.isArray(ids) ? ids : [])
     .map(id => run.tests[id])
     .filter(t => t && triage(t) === 'investigate');
@@ -321,7 +340,7 @@ async function retryInRun(runId, ids, { headed = false } = {}) {
   }
   const dir = path.join(runsDir, run.id);
   const listFile = path.join(dir, `retry-${Date.now()}.txt`);
-  await writeFile(listFile, targets.map(t => [t.file, ...t.titlePath].join(' › ')).join('\n'));
+  await writeFile(listFile, targets.map(listLine).join('\n'));
   const slowMo = run.slowMo || 0;
   const args = [
     'test',
@@ -354,7 +373,7 @@ function launch(run, dir, args, { slowMo, video, append = false, env = {} }) {
   const child = spawn(cmd, cmdArgs, {
     cwd: root,
     env: {
-      ...process.env,
+      ...testEnv,
       PLAYWRIGHT_HTML_OPEN: 'never',
       FORCE_COLOR: '0',
       PW_SLOW_MO: String(slowMo),
@@ -591,7 +610,8 @@ async function investigatable(runId, testId) {
 }
 
 // Snapshot the chosen attempts into the bug's folder. Each attempt is attached as a bundle: its logs (errors and
-// code snippet), screenshot, video and trace, plus error-context, which is kept for AI analysis but not shown.
+// code snippet), screenshot, video, trace and phone logs, plus the page snapshots, which are kept for AI analysis but
+// not shown.
 // With no attempts chosen, the latest failed attempt is used.
 async function occurrence(run, t, bug, note, chosen) {
   const all = t.attempts?.length ? [...t.attempts].sort((a, b) => a.retry - b.retry) : [{ ...t, retry: t.retry ?? 0 }];
@@ -602,7 +622,13 @@ async function occurrence(run, t, bug, note, chosen) {
   for (const a of picked) {
     const files = [];
     for (const f of a.attachments || []) {
-      if (!f.file || !(/^(image|video)\//.test(f.contentType || '') || ['trace', 'error-context'].includes(f.name)))
+      if (
+        !f.file ||
+        !(
+          /^(image|video)\//.test(f.contentType || '') ||
+          ['trace', 'error-context', 'phone-snapshot', 'device-log', 'appium-log'].includes(f.name)
+        )
+      )
         continue;
       const name = `${run.id}-${f.file}`;
       if (/^video\//.test(f.contentType || ''))
@@ -818,7 +844,7 @@ async function startAnalysis(runId, testId) {
   const base = { attempt: attempt.retry + 1, startedAt: Date.now() };
   analysing.set(key, null);
   await setAnalysis(runId, testId, { ...base, status: 'running' });
-  analyse({ claudePath, cwd: root, prompt, onStart: cancel => analysing.set(key, cancel) })
+  analyse({ claudePath, cwd: root, prompt, test: t, onStart: cancel => analysing.set(key, cancel) })
     .then(r => {
       // Only keep a suggested match that names a real report.
       if (!bugs.some(b => b.id === r.result.matching_bug_id))

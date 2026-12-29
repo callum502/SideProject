@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { existsSync } from 'node:fs';
 import { loadEnv } from 'vite';
 
 const env = { ...loadEnv('development', process.cwd(), ''), ...process.env };
@@ -21,6 +22,10 @@ process.env.E2E_CONFIRM_CODE = '0000';
 // Account cleanup removes leftover test accounts through the local Supabase admin API.
 process.env.E2E_SUPABASE_URL = env.SUPABASE_URL;
 process.env.E2E_ADMIN_KEY = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '';
+
+// The phone tests join in when asked for (MOBILE_TESTS=1, set by the dashboard and `npm run test:android`) and once
+// their tools are installed (`npm run test:android:install`).
+const mobile = process.env.MOBILE_TESTS === '1' && existsSync('tests/mobile/node_modules/webdriverio');
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -61,6 +66,22 @@ export default defineConfig({
           }
         : 'off',
   },
+  projects: [
+    // The browser tests' project has no name, which keeps the test IDs that saved runs and bug reports refer to.
+    { name: '' },
+    // One device can only run one test at a time.
+    // The phone fixture records the screen itself; Playwright's own recordings only cover browsers.
+    ...(mobile
+      ? [
+          {
+            name: 'android',
+            testDir: './tests/mobile',
+            workers: 1,
+            use: { screenshot: 'off' as const, trace: 'off' as const, video: 'off' as const },
+          },
+        ]
+      : []),
+  ],
   webServer: {
     command: 'npm run dev',
     url: `${baseURL}/healthz`,

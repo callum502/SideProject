@@ -1,0 +1,10 @@
+{
+  "name": "sideproj-mobile-tests",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "appium": "4.1.0",
+    "appium-uiautomator2-driver": "10.13.2",
+    "webdriverio": "10.2.0"
+  }
+}
