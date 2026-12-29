@@ -15,7 +15,9 @@ const mask = text =>
 
 // Browser actions and assertions with their time in the video. Recording starts when the page is created,
 // so times are measured from the "Create page" step. Each top-level test.step() is included as a section.
-function actionTimeline(result) {
+// Phone tests report each tap, entry and check as a nested test.step() (tests/mobile/phone.ts), and their video starts
+// when their "Start screen recording" step ends.
+function actionTimeline(result, onPhone) {
   const all = [];
   const walk = (steps, section) => {
     for (const s of steps) {
@@ -25,7 +27,10 @@ function actionTimeline(result) {
   };
   walk(result.steps, null);
   const createPage = all.find(({ s }) => s.category === 'pw:api' && /^Create page/i.test(s.title));
-  const start = (createPage?.s.startTime ?? result.startTime).getTime();
+  const recording = onPhone && all.find(({ s }) => s.title === 'Start screen recording')?.s;
+  const start = recording
+    ? recording.startTime.getTime() + recording.duration
+    : (createPage?.s.startTime ?? result.startTime).getTime();
   const out = [];
   for (const { s, section } of all) {
     const inHook = (st => {
@@ -33,13 +38,15 @@ function actionTimeline(result) {
       return st.category === 'hook';
     })(s);
     if (inHook) continue;
+    const onPhoneStep = onPhone && s.category === 'test.step' && !!s.parent;
     const isAction =
-      (s.category === 'pw:api' || s.category === 'expect') &&
-      !(s.parent && ['pw:api', 'expect'].includes(s.parent.category));
+      onPhoneStep ||
+      ((s.category === 'pw:api' || s.category === 'expect') &&
+        !(s.parent && ['pw:api', 'expect'].includes(s.parent.category)));
     const isStep = s.category === 'test.step' && !s.parent;
     if (!isAction && !isStep) continue;
     out.push({
-      kind: isStep ? 'step' : s.category === 'expect' ? 'expect' : 'api',
+      kind: isStep ? 'step' : s.category === 'expect' || (onPhoneStep && /^Expect /.test(s.title)) ? 'expect' : 'api',
       title: mask(s.title),
       section,
       t: Math.max(0, s.startTime.getTime() - start),
@@ -68,6 +75,9 @@ function pauseTime(steps) {
   return total;
 }
 
+// The Playwright project a test belongs to: 'android' for the phone tests, '' for the browser tests.
+const projectOf = test => test.parent.project()?.name || '';
+
 export default class StreamReporter {
   onBegin(config, suite) {
     this.rootDir = config.rootDir;
@@ -81,6 +91,7 @@ export default class StreamReporter {
       titlePath: test.titlePath().slice(3),
       file: path.relative(this.rootDir, test.location.file).split(path.sep).join('/'),
       line: test.location.line,
+      platform: projectOf(test) || 'web',
     };
   }
 
@@ -120,7 +131,7 @@ export default class StreamReporter {
 
   onTestEnd(test, result) {
     emit('testEnd', {
-      actions: actionTimeline(result),
+      actions: actionTimeline(result, projectOf(test) === 'android'),
       pause: pauseTime(result.steps),
       id: test.id,
       status: result.status,

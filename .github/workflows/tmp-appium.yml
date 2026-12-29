@@ -1,0 +1,40 @@
+name: Temporary Appium check
+on:
+  push:
+    branches: [claude/project-thread-yvpfiq]
+permissions:
+  contents: read
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID: x
+      SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_SECRET: x
+      ANDROID_EMULATOR_ARGS: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci && npm run test:android:install && npx playwright install --with-deps chromium
+      - name: Start Supabase
+        run: |
+          npx supabase start -x studio,imgproxy,logflare,vector,edge-runtime,realtime > /dev/null
+          npx supabase status -o env > /tmp/sb.env
+          source /tmp/sb.env
+          printf 'SUPABASE_URL=%s\nSUPABASE_PUBLISHABLE_KEY=%s\nSUPABASE_SECRET_KEY=%s\n' "$API_URL" "${PUBLISHABLE_KEY:-$ANON_KEY}" "${SECRET_KEY:-$SERVICE_ROLE_KEY}" > .env.local
+      - name: KVM and emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          B=$ANDROID_HOME/cmdline-tools/latest/bin
+          yes | $B/sdkmanager --licenses > /dev/null || true
+          $B/sdkmanager 'emulator' 'platform-tools' 'system-images;android-36;google_apis;x86_64' > /dev/null
+          echo no | $B/avdmanager create avd -n Pixel_Test -k 'system-images;android-36;google_apis;x86_64' -d pixel_7
+      - name: Run through the dashboard
+        run: node scripts/tmp-dashboard.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: runs, path: /tmp/out, retention-days: 1 }
