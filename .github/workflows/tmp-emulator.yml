@@ -63,7 +63,6 @@ jobs:
       - name: Test account
         run: |
           source /tmp/sb.env; K="${SECRET_KEY:-$SERVICE_ROLE_KEY}"
-          ID=$(curl -s "$API_URL/auth/v1/admin/users" -H "apikey: $K" -H "Authorization: Bearer $K" -H 'Content-Type: application/json' -d '{"email":"e2e@example.com","password":"Climb-test-1234","email_confirm":true}' | jq -r .id)
-          docker exec supabase_db_$(grep -oP '^project_id = "\K[^"]+' supabase/config.toml) psql -U postgres -c "update public.profiles set display_name='E2E Tester', height_cm=180, profile_complete=true where id='$ID'" || true
+          curl -s "$API_URL/auth/v1/admin/users" -H "apikey: $K" -H "Authorization: Bearer $K" -H 'Content-Type: application/json' -d '{"email":"e2e@example.com","password":"Climb-test-1234","email_confirm":true,"user_metadata":{"display_name":"E2E Tester","height_cm":"180"}}' | head -c 100
           printf 'E2E_EMAIL=e2e@example.com\nE2E_PASSWORD=Climb-test-1234\n' >> .env.local
       - run: npm run test:e2e -- --trace off --reporter=line
