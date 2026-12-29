@@ -8,6 +8,8 @@ This platform allows for and encourages uploading images and provides tools to a
 
 https://github.com/user-attachments/assets/99ae8287-3f0a-49d6-ac0d-032c67f550e1
 
+The website also runs as an Android app; see [ANDROID.md](ANDROID.md) to build and run it.
+
 # Test Dashboard
 
 Throughout the development of SideProj I made careful use of AI tools for modifying UI, CSS, generating SQL queries and implementing new features where appropriate. To catch bugs that slipped through, I backed this up with strong automated testing.

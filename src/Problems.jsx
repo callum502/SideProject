@@ -1,5 +1,6 @@
 import React from 'react';
 import { CreatorLink } from './PublicProfile';
+import { serverUrl } from './native';
 import { IMAGE_MAX_MB, VIDEO_MAX_MB } from '../shared/media-limits.mjs';
 
 const grades = [
@@ -292,11 +293,11 @@ export function ProblemPage({
           {images.map(image => (
             <figure className="problem-photo" key={image.id}>
               <div className="photo-thumb">
-                <img src={image.url} alt={image.name} loading="lazy" />
+                <img src={serverUrl(image.url)} alt={image.name} loading="lazy" />
                 <Shapes items={problem.photoAnnotations?.[image.id] || []} />
               </div>
               <figcaption>
-                <a href={image.url} target="_blank" rel="noreferrer">
+                <a href={serverUrl(image.url)} target="_blank" rel="noreferrer">
                   {image.name}
                 </a>
                 {canEdit && (
@@ -340,11 +341,11 @@ export function ProblemPage({
         <div className="video-grid">
           {videos.map(video => (
             <figure className="video-card" key={video.id}>
-              <video controls playsInline preload="metadata" src={video.url} aria-label={video.name} />
+              <video controls playsInline preload="metadata" src={serverUrl(video.url)} aria-label={video.name} />
               <figcaption>
                 {video.name}
                 <div className="video-actions">
-                  <a href={`${video.url}?download=${encodeURIComponent(video.name)}`} download={video.name}>
+                  <a href={serverUrl(`${video.url}?download=${encodeURIComponent(video.name)}`)} download={video.name}>
                     Download
                   </a>
                   {canEdit && (
@@ -421,7 +422,7 @@ export function AttachMediaForm({ locationId, boulder, problem, kind, busy, erro
                         setSelected(old => (e.target.checked ? [...old, item.id] : old.filter(id => id !== item.id)))
                       }
                     />
-                    {photo && <img src={item.url} alt="" loading="lazy" />}
+                    {photo && <img src={serverUrl(item.url)} alt="" loading="lazy" />}
                     <span>
                       {item.name}
                       {others.length > 0 && (
@@ -545,7 +546,7 @@ function VideoPickerPreview({ item }) {
       controls
       playsInline
       preload="metadata"
-      src={item.url}
+      src={serverUrl(item.url)}
       aria-label={`Preview ${item.name}`}
       onError={() => setFailed(true)}
     />

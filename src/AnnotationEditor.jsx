@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal } from './ui';
+import { serverUrl } from './native';
 import Shapes from './Shapes';
 
 // The dialog for marking a problem's holds or line on a photo.
@@ -122,7 +123,7 @@ export default function AnnotationEditor({ image, close, save, busy, error }) {
       </div>
       <p className="annotation-help">Mark the holds or line for this problem</p>
       <div className="annotation-stage" ref={stage}>
-        <img src={image.url} alt={image.name} draggable="false" />
+        <img src={serverUrl(image.url)} alt={image.name} draggable="false" />
         <Shapes
           items={items}
           draft={draft}

@@ -1,3 +1,7 @@
+// Where the Android app's pages come from: Capacitor serves the files on the phone as https://localhost. Its
+// requests carry a session token instead of the website's cookie (see app.mjs).
+export const NATIVE_ORIGIN = 'https://localhost';
+
 // Where the server listens and which hosts and origins it accepts. In production (Render) that is only the configured
 // HTTPS origins, with Secure cookies; locally it is only localhost, listening on 127.0.0.1.
 export function deploymentConfig(env = process.env) {
@@ -17,8 +21,12 @@ export function deploymentConfig(env = process.env) {
     host: production ? '0.0.0.0' : '127.0.0.1',
     secureCookie: production ? '; Secure' : '',
     allows(host, origin) {
-      if (production) return origins.has(`https://${host}`) && (!origin || origin === `https://${host}`);
-      return /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host || '') && (!origin || origin === `http://${host}`);
+      if (production)
+        return origins.has(`https://${host}`) && (!origin || origin === `https://${host}` || origin === NATIVE_ORIGIN);
+      return (
+        /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host || '') &&
+        (!origin || origin === `http://${host}` || origin === NATIVE_ORIGIN)
+      );
     },
   };
 }

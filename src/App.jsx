@@ -13,6 +13,7 @@ import BoulderPage from './BoulderPage';
 import GuideModals from './GuideModals';
 import Shapes from './Shapes';
 import { api } from './api';
+import { isNative, setSessionToken } from './native';
 import { useGuide } from './useGuide';
 import { useLogbook } from './useLogbook';
 import { guideActions } from './guideActions';
@@ -33,7 +34,11 @@ export default function App() {
   useEffect(() => {
     const refresh = () =>
       api('/api/session')
-        .then(data => setUser(data.user))
+        .then(data => {
+          setUser(data.user);
+          // The phone app always starts without a page in its address, which would show the login page.
+          if (isNative && data.user && !location.hash) location.replace('#explore');
+        })
         .catch(() => setUser(null));
     refresh();
     window.addEventListener('focus', refresh);
@@ -94,6 +99,7 @@ export default function App() {
   async function logout() {
     try {
       await api('/api/logout', { method: 'POST' });
+      if (isNative) await setSessionToken(null);
       setUser(null);
       setModal(null);
       location.hash = '#login';

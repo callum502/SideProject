@@ -27,3 +27,6 @@ test-dashboard/.runs/
 
 # Test dashboard bug reports (copies of failure screenshots/videos, which can show credentials)
 test-dashboard/bugs/
+
+# Front end built for the phone app
+dist-native/

@@ -1,3 +1,4 @@
+import { isNative, serverUrl, sessionToken, setSessionToken } from './native';
 import { matchesType, SIGNATURE_BYTES } from '../shared/media-signatures.mjs';
 
 // Calls the app's API and returns the parsed JSON reply. Every error that reaches the UI is readable: a dropped
@@ -6,8 +7,12 @@ import { matchesType, SIGNATURE_BYTES } from '../shared/media-signatures.mjs';
 // fallback is the message for an error reply that doesn't explain itself. An error reply's error has its `status`.
 export async function api(path, options, fallback = 'Something went wrong. Please try again.') {
   let response;
+  if (isNative) {
+    const token = await sessionToken();
+    if (token) options = { ...options, headers: { ...options?.headers, Authorization: 'Bearer ' + token } };
+  }
   try {
-    response = await fetch(path, options);
+    response = await fetch(serverUrl(path), options);
   } catch (e) {
     if (e.name === 'AbortError') throw e;
     throw new Error("Couldn't reach SideProj. Check your connection and try again.");
@@ -21,6 +26,8 @@ export async function api(path, options, fallback = 'Something went wrong. Pleas
       ),
       { status: response.status }
     );
+  // Only a phone app's login gets one (server/routes/auth.mjs).
+  if (isNative && data?.sessionToken) await setSessionToken(data.sessionToken);
   if (data === null) throw new Error('Something went wrong. Please try again.');
   return data;
 }
