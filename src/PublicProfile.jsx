@@ -43,11 +43,7 @@ export default function PublicProfile({ id, user, onLogsChange }) {
       return;
     }
     const controller = new AbortController();
-    fetch('/api/storage/usage', { signal: controller.signal })
-      .then(async r => {
-        if (!r.ok) return null;
-        return r.json();
-      })
+    api('/api/storage/usage', { signal: controller.signal })
       .then(setStorageUsage)
       .catch(() => {});
     return () => controller.abort();
@@ -79,8 +75,7 @@ export default function PublicProfile({ id, user, onLogsChange }) {
       uploaded = null;
       setProfile(previous => ({ ...previous, hasPhoto: true }));
       setPhotoVersion(Date.now());
-      fetch('/api/storage/usage')
-        .then(r => (r.ok ? r.json() : null))
+      api('/api/storage/usage')
         .then(setStorageUsage)
         .catch(() => {});
     } catch (e) {

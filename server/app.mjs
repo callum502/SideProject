@@ -3,7 +3,7 @@ import { createStorage } from './storage.mjs';
 import { createContentStore } from './content-store.mjs';
 import { createAuth } from './auth.mjs';
 import { createSessionStore } from './session-store.mjs';
-import { deploymentConfig } from './deployment.mjs';
+import { deploymentConfig, NATIVE_ORIGIN } from './deployment.mjs';
 import { fail } from './http.mjs';
 import { staticFiles } from './static.mjs';
 import { authRoutes } from './routes/auth.mjs';
@@ -35,7 +35,7 @@ const match = (pattern, pathname) =>
  *
  * Each route (see routes/) has a `method` (or list of methods), a `path`, and a `handle` function given the request
  * context: `req`, `res`, `url`, `params`, `json(status, value)`, `user` (null when signed out), `session`, the
- * session cookie's `token`, `appOrigin` and `cookieValue(name)`. A route's `session` says how much of the session it
+ * session's `token`, `appOrigin`, `cookieValue(name)` and `native` (whether the phone app sent it). A route's `session` says how much of the session it
  * needs: 'resolve' (the default; checks it with Supabase and sets `user`), 'load' (reads it only) or 'none'.
  */
 export async function createGuideServer({
@@ -109,6 +109,21 @@ export async function createGuideServer({
         return res.end(req.method === 'HEAD' ? undefined : 'ok');
       }
       if (!deployment.allows(req.headers.host, req.headers.origin)) throw fail('Host or origin not allowed.', 403);
+      // The phone app's pages aren't on this site, so browsers' cross-origin rules apply to its requests. Cookies stay
+      // off (no Access-Control-Allow-Credentials): the app sends its session token in the Authorization header.
+      const native = req.headers.origin === NATIVE_ORIGIN;
+      if (native) {
+        res.setHeader('Access-Control-Allow-Origin', NATIVE_ORIGIN);
+        res.setHeader('Vary', 'Origin');
+        if (req.method === 'OPTIONS') {
+          res.writeHead(204, {
+            'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE',
+            'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+            'Access-Control-Max-Age': '7200',
+          });
+          return res.end();
+        }
+      }
       // API and sign-in callback requests count towards the rate limits in request-limits.mjs; media redirects have
       // their own, larger limit, since one page can show many photos.
       const limited = url.pathname.startsWith('/api/') || url.pathname === '/auth/google/callback';
@@ -132,7 +147,8 @@ export async function createGuideServer({
         json,
         user: null,
         session: undefined,
-        token: cookieValue('sideproj_session'),
+        native,
+        token: native ? req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1] : cookieValue('sideproj_session'),
         appOrigin: (deployment.secureCookie ? 'https://' : 'http://') + req.headers.host,
         cookieValue,
       };

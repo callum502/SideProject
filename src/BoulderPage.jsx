@@ -1,6 +1,7 @@
 import React from 'react';
 import { IMAGE_MAX_MB } from '../shared/media-limits.mjs';
 import { CreatorLink } from './PublicProfile';
+import { serverUrl } from './native';
 import { ProblemList } from './Problems';
 import { Icon, countLabel } from './ui';
 
@@ -121,7 +122,7 @@ export default function BoulderPage({
             <div className="photo-item" key={img.id}>
               <div className="photo-card">
                 <div className="photo-thumb">
-                  <img src={img.url} alt={img.name} loading="lazy" />
+                  <img src={serverUrl(img.url)} alt={img.name} loading="lazy" />
                 </div>
                 <div>
                   <span>{img.name}</span>

@@ -15,6 +15,8 @@ function track() {
 }
 window.addEventListener('popstate', track);
 window.addEventListener('hashchange', track);
+// Whether there is an earlier app page to go back to.
+export const canGoBack = () => index > 0;
 export function goBack(fallback = '#explore') {
   if (index > 0) {
     window.history.back();

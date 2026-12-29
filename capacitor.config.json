@@ -1,0 +1,11 @@
+{
+  "appId": "rocks.sideproj.app",
+  "appName": "SideProj",
+  "webDir": "dist-native",
+  "backgroundColor": "#ffffff",
+  "plugins": {
+    "SystemBars": {
+      "style": "LIGHT"
+    }
+  }
+}

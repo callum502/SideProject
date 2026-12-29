@@ -83,10 +83,13 @@ export function authRoutes({ auth, sessions, deployment }) {
     {
       method: 'POST',
       path: '/api/login',
-      async handle({ req, res, json, token }) {
+      async handle({ req, res, json, token, native }) {
         const nextSession = await auth.login(await accountValues(req));
         if (token) await sessions.remove(token);
-        res.setHeader('Set-Cookie', sessionCookie(await startSession(nextSession), deployment));
+        const sessionToken = await startSession(nextSession);
+        // The phone app keeps the token itself; a browser gets it only as a cookie its scripts can't read.
+        if (native) return json(200, { user: nextSession.user, sessionToken });
+        res.setHeader('Set-Cookie', sessionCookie(sessionToken, deployment));
         return json(200, { user: nextSession.user });
       },
     },
@@ -119,9 +122,9 @@ export function authRoutes({ auth, sessions, deployment }) {
     {
       method: 'DELETE',
       path: '/api/account',
-      async handle({ req, res, json, user, session, appOrigin }) {
+      async handle({ req, res, json, user, session, appOrigin, native }) {
         if (!user) throw fail('Log in first.', 401);
-        if (req.headers.origin !== appOrigin) throw fail('Delete your account from this site.', 403);
+        if (!native && req.headers.origin !== appOrigin) throw fail('Delete your account from this site.', 403);
         const values = await readJson(req, 1024, 'Confirm account deletion.');
         if (values?.confirmation !== 'DELETE') throw fail('Type DELETE to confirm.');
         await auth.deleteAccount(session);

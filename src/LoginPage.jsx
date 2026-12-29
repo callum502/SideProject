@@ -1,6 +1,7 @@
 import ProfileFields from './ProfileFields';
 import googleLogo from './assets/google-g.png';
 import { api } from './api';
+import { isNative } from './native';
 import React, { useEffect, useRef, useState } from 'react';
 
 // The steps of the login page: log in, sign up, confirm the emailed code, and recover or reset a password.
@@ -126,7 +127,8 @@ export default function LoginPage({ onLogin }) {
               {error}
             </p>
           )}
-          {['login', 'signup'].includes(mode) && (
+          {/* Google refuses to sign people in inside an app's web view, so the phone app doesn't offer it yet. */}
+          {!isNative && ['login', 'signup'].includes(mode) && (
             <>
               <button className="google-signin auth-submit" type="button" disabled={busy} onClick={googleLogin}>
                 <img src={googleLogo} alt="" width="20" height="20" />

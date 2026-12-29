@@ -67,6 +67,72 @@ test('Render accepts configured HTTPS origins and sets secure cookies behind its
   }
 });
 
+test('the phone app signs in with a session token it sends itself, and never with a cookie', async () => {
+  const deployment = deploymentConfig({ RENDER: 'true', RENDER_EXTERNAL_URL: 'https://sideproj.rocks' });
+  const { server } = await createGuideServer({
+    deployment,
+    auth: fakeAuth(),
+    storage: {},
+    contentStore: {},
+    sessions: createMemorySessionStore(),
+  });
+  await new Promise(r => server.listen(0, deployment.host, r));
+  const request = (route, { method = 'GET', value, origin = 'https://localhost', ...headers } = {}) =>
+    new Promise((resolve, reject) => {
+      const req = http.request(
+        {
+          hostname: '127.0.0.1',
+          port: server.address().port,
+          path: route,
+          method,
+          headers: { Host: 'sideproj.rocks', Origin: origin, 'Content-Type': 'application/json', ...headers },
+        },
+        async res => {
+          let body = '';
+          for await (const chunk of res) body += chunk;
+          resolve({ status: res.statusCode, headers: res.headers, body: body && JSON.parse(body) });
+        }
+      );
+      req.on('error', reject);
+      req.end(value ? JSON.stringify(value) : undefined);
+    });
+  const credentials = { email: 'contributor@example.com', password: 'test-password' };
+  try {
+    const preflight = await request('/api/guide', { method: 'OPTIONS' });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers['access-control-allow-origin'], 'https://localhost');
+    assert.match(preflight.headers['access-control-allow-headers'], /Authorization/);
+    const login = await request('/api/login', { method: 'POST', value: credentials });
+    assert.equal(login.status, 200);
+    assert.equal(login.headers['access-control-allow-origin'], 'https://localhost');
+    assert.equal(login.headers['access-control-allow-credentials'], undefined);
+    assert.equal(login.headers['set-cookie'], undefined);
+    const token = login.body.sessionToken;
+    const user = async headers => (await request('/api/session', headers)).body.user;
+    assert.ok(await user({ Authorization: 'Bearer ' + token }));
+    // Another page served from https://localhost can't use a visitor's cookie, nor can the website use a token.
+    assert.equal(await user({ Cookie: 'sideproj_session=' + token }), null);
+    assert.equal(await user({ origin: 'https://sideproj.rocks', Authorization: 'Bearer ' + token }), null);
+    // The website's login keeps its token out of the page's reach.
+    const website = await request('/api/login', {
+      method: 'POST',
+      value: credentials,
+      origin: 'https://sideproj.rocks',
+    });
+    assert.equal(website.body.sessionToken, undefined);
+    assert.match(website.headers['set-cookie'][0], /HttpOnly/);
+    assert.equal(
+      (await request('/api/logout', { method: 'POST', value: {}, Authorization: 'Bearer ' + token })).status,
+      200
+    );
+    assert.equal(await user({ Authorization: 'Bearer ' + token }), null);
+    assert.equal((await request('/api/session', { origin: 'http://localhost' })).status, 403);
+  } finally {
+    server.closeAllConnections();
+    await new Promise(r => server.close(r));
+  }
+});
+
 test('cloud API requires login, forwards verified tokens, validates writes and invalidates logout', async () => {
   const auth = fakeAuth(),
     login = auth.login;

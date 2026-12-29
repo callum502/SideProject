@@ -1,6 +1,7 @@
 import React from 'react';
 import { validLocationLinks } from '../shared/location-links.mjs';
 import { CreatorLink } from './PublicProfile';
+import { serverUrl } from './native';
 import { Icon, countLabel } from './ui';
 
 // A location's page: its banner, coordinates and approach, parking photos, boulders and links.
@@ -119,7 +120,7 @@ export default function LocationPage({ place, user, busy, canEdit, upload, choos
             {place.photos.map(photo => (
               <figure className="problem-photo" key={photo.id}>
                 <div className="photo-thumb">
-                  <img src={photo.url} alt={photo.caption || photo.name} loading="lazy" />
+                  <img src={serverUrl(photo.url)} alt={photo.caption || photo.name} loading="lazy" />
                 </div>
                 <figcaption>
                   <strong>{photo.name}</strong>
@@ -187,7 +188,7 @@ export default function LocationPage({ place, user, busy, canEdit, upload, choos
               <span className="boulder-avatar">
                 {b.images[0] ? (
                   <img
-                    src={(b.images.find(image => image.onBoulderPage !== false) || b.images[0]).url}
+                    src={serverUrl((b.images.find(image => image.onBoulderPage !== false) || b.images[0]).url)}
                     alt=""
                     loading="lazy"
                   />
