@@ -41,11 +41,12 @@ try {
   await page.waitForFunction(() => location.hash === '#explore' || document.querySelector('[role=alert]'));
   await wait(2500); shot('after-login');
   log('alert: ' + (await page.locator('[role=alert]').allTextContents()).join('|'));
-  if (await page.locator('input[name=display_name], input[name=name]').count()) log('profile form shown: ' + (await page.locator('main').innerText()).slice(0, 300));
-  if (await page.locator('form').count() && (await page.locator('main').innerText()).match(/profile/i)) {
-    const f = page.locator('form input[required]');
-    if (await f.count()) await f.first().fill('Phone Tester');
-    await page.locator('form button.primary').click(); await wait(3000); shot('profile');
+  if (await page.locator('select[name=heightFeet]').count()) {
+    await page.fill('input[name=name]', 'Phone Tester');
+    await page.selectOption('select[name=heightFeet]', '6');
+    await page.selectOption('select[name=heightInches]', '0');
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await page.getByRole('button', { name: /create location/i }).waitFor(); shot('profile-done');
   }
   assert(await page.locator('.user-menu, [class*=user-menu]').count(), 'signed in');
   await page.evaluate(() => (location.hash = '#explore'));
