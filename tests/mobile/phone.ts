@@ -13,6 +13,7 @@
  * phone.expectHidden        Wait until a target is gone.
  * phone.expectPage          Wait until the app is on a page, such as #explore.
  * phone.back                Press Android's Back button.
+ * phone.hideKeyboard        Put the on-screen keyboard away with Back, if it's showing.
  * phone.restart             Force-stop the app and open it again, keeping its data.
  * phone.loseConnection      Cut the app off from the server; phone.reconnect undoes it.
  */
@@ -192,6 +193,18 @@ export class Phone {
   back() {
     return this.act('Press Back', async () => {
       await this.driver.execute('mobile: pressKey', { keycode: 4 });
+    });
+  }
+
+  /** While the keyboard is up, Android uses Back to hide it, so the app doesn't see that press. */
+  hideKeyboard() {
+    return this.act('Hide the keyboard', async () => {
+      const shown = () => this.driver.execute('mobile: isKeyboardShown') as Promise<boolean>;
+      // It slides up shortly after a field is focused.
+      await wait(1000);
+      if (!(await shown())) return;
+      await this.driver.execute('mobile: pressKey', { keycode: 4 });
+      await this.until('The keyboard did not hide', async () => !(await shown()));
     });
   }
 

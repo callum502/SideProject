@@ -46,6 +46,6 @@ for (const [i, r] of runs.entries()) for (const tab of ['error', 'video', 'artif
 }
 cpSync('test-dashboard/.runs', '/tmp/out/runs', { recursive: true });
 execSync(`cd /tmp/out && mkdir -p s && for f in *.png $(find runs -name '*.png'); do node_ff=$(node -p "require('/home/runner/work/SideProject/SideProject/node_modules/ffmpeg-static')"); $node_ff -loglevel error -y -i $f -vf "scale='min(900,iw)':-2" -q:v 6 s/$(basename $f .png).jpg; done; cp $(find runs -name '*.txt' -size -300k) s/ 2>/dev/null; for r in runs/*; do cp $r/run.json s/$(basename $r).json; done; tar czf out.tgz s`, { shell: '/bin/bash' });
-console.log('B64START\n' + readFileSync('/tmp/out/out.tgz').toString('base64').replace(/(.{4000})/g, '$1\n') + '\nB64END');
+writeFileSync('/tmp/out/b64.txt', 'B64START\n' + readFileSync('/tmp/out/out.tgz').toString('base64').replace(/(.{4000})/g, '$1\n') + '\nB64END\n');
 process.kill(-d.pid);
 process.exit(failed || runs[0]?.status !== 'passed' ? 1 : 0);

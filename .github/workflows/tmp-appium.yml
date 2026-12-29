@@ -38,6 +38,8 @@ jobs:
           $ANDROID_HOME/emulator/emulator -list-avds
       - name: Run through the dashboard
         run: node scripts/tmp-dashboard.mjs
+      - if: always()
+        run: cat /tmp/out/b64.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: runs, path: /tmp/out, retention-days: 1 }

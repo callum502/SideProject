@@ -64,6 +64,9 @@ test('Back closes a dialog, then returns to the previous page', async ({ phone }
   await test.step('Back closes an open dialog and stays on the page', async () => {
     await phone.tap(button(/Add boulder$/));
     await phone.expectVisible(dialog());
+    // The form focuses its first field, which brings up the keyboard.
+    await phone.hideKeyboard();
+    await phone.expectVisible(dialog());
     await phone.back();
     await phone.expectHidden(dialog());
     await phone.expectVisible(heading(fields.name));
