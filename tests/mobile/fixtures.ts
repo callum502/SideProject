@@ -10,11 +10,20 @@ import { test as base, expect, type APIRequestContext, type Page } from '@playwr
 import { remote } from 'webdriverio';
 import { deleteAccountsWithPrefix, deleteLocationsWithPrefix } from '../e2e/apiTestHelpers';
 import { createApiAccount, type TestAccount } from '../e2e/seedHelpers';
-import { APP_ID, buildApp, connectServers, deviceLog, deviceTime, prepareDevice, startAppium } from './android';
+import {
+  APP_ID,
+  buildApp,
+  connectServers,
+  deviceLog,
+  deviceTime,
+  installApp,
+  prepareDevice,
+  startAppium,
+} from './android';
 import type { Device } from './android';
 import { Phone } from './phone';
 
-type Setup = { device: Device; app: string; appium: Awaited<ReturnType<typeof startAppium>> };
+type Setup = { device: Device; appium: Awaited<ReturnType<typeof startAppium>> };
 
 export const test = base.extend<{ phone: Phone }, { setup: Setup }>({
   // One device, app build and Appium server for all of a worker's tests. The first build downloads Gradle and its
@@ -25,12 +34,12 @@ export const test = base.extend<{ phone: Phone }, { setup: Setup }>({
       const [ready, built] = await Promise.allSettled([prepareDevice(), buildApp()]);
       if (ready.status === 'rejected') throw ready.reason;
       if (built.status === 'rejected') throw built.reason;
-      const device = ready.value,
-        app = built.value;
+      const device = ready.value;
+      installApp(device, built.value);
       const appium = await startAppium();
       connectServers(device, 'tests');
       try {
-        await use({ device, app, appium });
+        await use({ device, appium });
       } finally {
         appium.stop();
         // Leave the app usable with `npm run dev`.
@@ -42,7 +51,7 @@ export const test = base.extend<{ phone: Phone }, { setup: Setup }>({
 
   phone: [
     async ({ setup }, use, info) => {
-      const { device, app, appium } = setup;
+      const { device, appium } = setup;
       connectServers(device, 'tests');
       const since = deviceTime(device);
       const driver = await remote({
@@ -56,7 +65,6 @@ export const test = base.extend<{ phone: Phone }, { setup: Setup }>({
           'wdio:enforceWebDriverClassic': true,
           'appium:automationName': 'UiAutomator2',
           'appium:udid': device.id,
-          'appium:app': app,
           'appium:appPackage': APP_ID,
           'appium:appActivity': '.MainActivity',
           // Clears the app's data, so every test starts signed out.

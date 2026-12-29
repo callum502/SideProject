@@ -5,7 +5,7 @@ import { alert, button, dialog, field, heading, type Phone } from './phone';
 const PREFIX = 'test_phone_loc_';
 const user = testUser('test_phone_user_', PREFIX);
 
-const CREATE = button('Create location');
+const CREATE = button(/Create location$/);
 
 /** Log in as the spec's account and wait for Explore. */
 async function login(phone: Phone) {
@@ -62,7 +62,7 @@ test('Back closes a dialog, then returns to the previous page', async ({ phone }
     return values;
   });
   await test.step('Back closes an open dialog and stays on the page', async () => {
-    await phone.tap(button('Add boulder'));
+    await phone.tap(button(/Add boulder$/));
     await phone.expectVisible(dialog());
     await phone.back();
     await phone.expectHidden(dialog());

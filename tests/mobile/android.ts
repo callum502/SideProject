@@ -3,6 +3,7 @@
  *
  * prepareDevice   Use the running emulator or phone, or start the first emulator made in Android Studio.
  * buildApp        Build the debug app, unless nothing has changed since the tests last built it.
+ * installApp      Put that build on the device, keeping any data.
  * startAppium     Start an Appium server on a free port.
  * connectServers  Point the app at the test server (or back at `npm run dev`), or cut it off.
  * deviceLog       The app's lines in the Android log since a given time.
@@ -124,6 +125,14 @@ export async function buildApp() {
   // Capacitor's sync can rewrite a few Android files, so take the fingerprint after building.
   writeFileSync(stamp, JSON.stringify({ sources: sourceFingerprint(), built: built() }));
   return apk;
+}
+
+/**
+ * Install the app over the one on the device. Appium would skip this, as the version number is always the same.
+ * @throws If the device's app was signed by another computer; uninstall it from the device first.
+ */
+export function installApp({ sdk, id }: Device, file: string) {
+  adb(sdk, '-s', id, 'install', '-r', '-d', '-t', file);
 }
 
 /**

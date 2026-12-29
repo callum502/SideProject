@@ -36,7 +36,7 @@ test('refuses a wrong password', async ({ phone }) => {
     await phone.tap(button('Log in'));
   });
   await test.step('See an error and stay signed out', async () => {
-    await phone.expectVisible(alert('Incorrect email or password.'));
+    await phone.expectVisible(alert('Invalid login credentials'));
     await phone.expectHidden(button(/^Account menu for /));
   });
 });

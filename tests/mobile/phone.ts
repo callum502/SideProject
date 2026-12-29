@@ -16,6 +16,7 @@
  * phone.restart             Force-stop the app and open it again, keeping its data.
  * phone.loseConnection      Cut the app off from the server; phone.reconnect undoes it.
  */
+import { fileURLToPath } from 'node:url';
 import { test } from '@playwright/test';
 import type { Browser } from 'webdriverio';
 import { APP_ID, connectServers, type Device } from './android';
@@ -75,9 +76,10 @@ function findInPage(css: string, name: string | null, pattern: string | null, fl
 /** The line of the spec file that called the current action. */
 function specLocation() {
   const line = new Error().stack?.split('\n').find(l => /\.spec\.ts:\d+:\d+/.test(l));
-  const match = line?.match(/((?:[A-Za-z]:)?[^():\s][^():]*\.spec\.ts):(\d+):(\d+)/);
+  const match = line?.match(/(file:\/\/\S+|(?:[A-Za-z]:)?[^():]+\.spec\.ts):(\d+):(\d+)/);
   if (!match) return undefined;
-  return { file: match[1].replace(/^file:\/\//, ''), line: Number(match[2]), column: Number(match[3]) };
+  const file = match[1].startsWith('file:') ? fileURLToPath(match[1]) : match[1].replace(/^\s*at\s+(async\s+)?/, '');
+  return { file, line: Number(match[2]), column: Number(match[3]) };
 }
 
 export class Phone {
